@@ -33,6 +33,36 @@ jobs:
             echo "GOOGLE_SERVICES_JSON is empty or not set; skipping app/google-services.json creation."
           fi
 
+      - name: Ensure Gradle Wrapper JAR exists
+        run: |
+          mkdir -p gradle/wrapper
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            GRADLE_VER="8.7"
+            if [ -f gradle/wrapper/gradle-wrapper.properties ]; then
+              PROP_URL=$(grep -E '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties | sed 's/\\//g' || true)
+              EXTRACTED_VER=$(printf '%s\n' "$PROP_URL" | sed -n 's/.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*/\1/p' | head -n 1 || true)
+              if [ -n "$EXTRACTED_VER" ]; then
+                GRADLE_VER="$EXTRACTED_VER"
+              fi
+            fi
+            echo "gradle-wrapper.jar missing; downloading Gradle ${GRADLE_VER} distribution to restore wrapper..."
+            curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
+            unzip -qo /tmp/gradle.zip -d /tmp/gradle-dist
+            cp /tmp/gradle-dist/gradle-${GRADLE_VER}/lib/gradle-launcher-*.jar gradle/wrapper/gradle-wrapper.jar
+            if [ ! -f gradle/wrapper/gradle-wrapper.properties ]; then
+              cat > gradle/wrapper/gradle-wrapper.properties <<EOF
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+EOF
+            fi
+            rm -rf /tmp/gradle.zip /tmp/gradle-dist
+          fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
