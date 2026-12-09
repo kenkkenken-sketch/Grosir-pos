@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Wholesale voucher or POS product item with cost, selling, wholesale prices, duration category, and stock threshold.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Product / voucher display name" },
+        "provider": { "type": "string", "description": "Telecom provider or brand" },
+        "category": { "type": "string", "enum": ["HARIAN", "MINGGUAN", "BULANAN"], "description": "Validity category" },
+        "sku": { "type": "string", "description": "Optional SKU or supplier code" },
+        "costPrice": { "type": "integer", "description": "Modal / HPP in Rupiah" },
+        "sellPrice": { "type": "integer", "description": "Retail selling price in Rupiah" },
+        "wholesalePrice": { "type": "integer", "description": "Wholesale unit price in Rupiah (0 if unused)" },
+        "wholesaleMinQty": { "type": "integer", "description": "Minimum quantity for wholesale price" },
+        "stock": { "type": "integer", "description": "Current available stock count" },
+        "lowStockThreshold": { "type": "integer", "description": "Alert threshold for low stock notifications" },
+        "active": { "type": "boolean", "description": "Whether product is active in POS" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "name", "provider", "category", "sku", "costPrice", "sellPrice", "wholesalePrice", "wholesaleMinQty", "stock", "lowStockThreshold", "active", "createdAt", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Completed wholesale/retail POS order with internal profit metrics (never shown on printed receipt).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "receiptNumber": { "type": "string", "description": "Formatted receipt identifier" },
+        "customerName": { "type": "string", "description": "Customer or outlet name" },
+        "paymentMethod": { "type": "string", "enum": ["TUNAI", "QRIS", "TRANSFER", "TEMPO"], "description": "Payment method" },
+        "items": { "type": "array", "description": "Bounded list of ordered line items" },
+        "subtotal": { "type": "integer", "description": "Order subtotal before discount" },
+        "discount": { "type": "integer", "description": "Order discount in Rupiah" },
+        "totalAmount": { "type": "integer", "description": "Final net total paid by customer" },
+        "totalCost": { "type": "integer", "description": "Internal total cost (HPP)" },
+        "totalProfit": { "type": "integer", "description": "Internal net profit (totalAmount - totalCost)" },
+        "paidAmount": { "type": "integer", "description": "Cash/payment tendered" },
+        "changeAmount": { "type": "integer", "description": "Change returned to customer" },
+        "totalItemsCount": { "type": "integer", "description": "Sum of quantities across all line items" },
+        "orderDayKey": { "type": "string", "description": "Local date key yyyy-MM-dd for daily profit reports" },
+        "orderMonthKey": { "type": "string", "description": "Local month key yyyy-MM for monthly profit reports" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on order completion (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "receiptNumber", "customerName", "paymentMethod", "items", "subtotal", "discount", "totalAmount", "totalCost", "totalProfit", "paidAmount", "changeAmount", "totalItemsCount", "orderDayKey", "orderMonthKey", "createdAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Store profile for printed receipts and default inventory thresholds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "storeName": { "type": "string", "description": "Store header name for receipts" },
+        "storePhone": { "type": "string", "description": "Store phone/WhatsApp number" },
+        "storeAddress": { "type": "string", "description": "Store address printed on receipts" },
+        "receiptFooter": { "type": "string", "description": "Custom footer note on receipts" },
+        "defaultLowStockThreshold": { "type": "integer", "description": "Default minimum stock threshold for new/imported items" },
+        "defaultMarginPercent": { "type": "integer", "description": "Default markup percent when importing single-price lists" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "storeName", "storePhone", "storeAddress", "receiptFooter", "defaultLowStockThreshold", "defaultMarginPercent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "User-scoped wholesale voucher and retail product catalog"
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "User-scoped POS sales transactions and profit records"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "User-scoped POS store settings and receipt profile"
+    }
+  }
+}

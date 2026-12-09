@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">GrosirPOS</string>
+    <string name="channel_low_stock_name">Notifikasi Stok Menipis</string>
+    <string name="channel_low_stock_desc">Peringatan otomatis saat stok voucher grosir hampir habis atau kosong</string>
+    <string name="sign_in_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar Akun</string>
+    <string name="tab_kasir">Kasir</string>
+    <string name="tab_stok">Produk &amp; Stok</string>
+    <string name="tab_laporan">Laporan</string>
+    <string name="tab_pengaturan">Pengaturan</string>
+</resources>

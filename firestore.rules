@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Product Validation ---
+    function isValidProduct(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 40 &&
+             data.category in ['HARIAN', 'MINGGUAN', 'BULANAN'] &&
+             data.sku is string && data.sku.size() <= 40 &&
+             data.costPrice is int && data.costPrice >= 0 && data.costPrice <= 100000000 &&
+             data.sellPrice is int && data.sellPrice >= 0 && data.sellPrice <= 100000000 &&
+             data.wholesalePrice is int && data.wholesalePrice >= 0 && data.wholesalePrice <= 100000000 &&
+             data.wholesaleMinQty is int && data.wholesaleMinQty >= 1 && data.wholesaleMinQty <= 100000 &&
+             data.stock is int && data.stock >= 0 && data.stock <= 1000000 &&
+             data.lowStockThreshold is int && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Order Validation ---
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
+             data.customerName is string && data.customerName.size() <= 80 &&
+             data.paymentMethod in ['TUNAI', 'QRIS', 'TRANSFER', 'TEMPO'] &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+             data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 1000000000 &&
+             data.discount is int && data.discount >= 0 && data.discount <= 1000000000 &&
+             data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 1000000000 &&
+             data.totalCost is int && data.totalCost >= 0 && data.totalCost <= 1000000000 &&
+             data.totalProfit is int && data.totalProfit >= -1000000000 && data.totalProfit <= 1000000000 &&
+             data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= 1000000000 &&
+             data.changeAmount is int && data.changeAmount >= 0 && data.changeAmount <= 1000000000 &&
+             data.totalItemsCount is int && data.totalItemsCount >= 1 && data.totalItemsCount <= 1000000 &&
+             data.orderDayKey is string && data.orderDayKey.size() == 10 &&
+             data.orderMonthKey is string && data.orderMonthKey.size() == 7 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Store Settings Validation ---
+    function isValidStoreSettings(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
+             data.storePhone is string && data.storePhone.size() <= 30 &&
+             data.storeAddress is string && data.storeAddress.size() <= 160 &&
+             data.receiptFooter is string && data.receiptFooter.size() <= 160 &&
+             data.defaultLowStockThreshold is int && data.defaultLowStockThreshold >= 0 && data.defaultLowStockThreshold <= 10000 &&
+             data.defaultMarginPercent is int && data.defaultMarginPercent >= 0 && data.defaultMarginPercent <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User-Scoped Subcollections ---
+    match /users/{userId}/products/{productId} {
+      allow get: if isOwner(userId) && isValidId(productId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(productId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'provider', 'category', 'sku',
+                         'costPrice', 'sellPrice', 'wholesalePrice', 'wholesaleMinQty',
+                         'stock', 'lowStockThreshold', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'provider', 'category', 'sku',
+                         'costPrice', 'sellPrice', 'wholesalePrice', 'wholesaleMinQty',
+                         'stock', 'lowStockThreshold', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProduct(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(productId) &&
+                       isValidProduct(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Edit product fields
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'provider', 'category', 'sku',
+                           'costPrice', 'sellPrice', 'wholesalePrice', 'wholesaleMinQty',
+                           'stock', 'lowStockThreshold', 'active', 'updatedAt'
+                         ]) ||
+                         // Action: Adjust stock (restock or order decrement)
+                         incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(productId);
+    }
+
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isOwner(userId) && isValidId(orderId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'receiptNumber', 'customerName', 'paymentMethod',
+                         'items', 'subtotal', 'discount', 'totalAmount', 'totalCost',
+                         'totalProfit', 'paidAmount', 'changeAmount', 'totalItemsCount',
+                         'orderDayKey', 'orderMonthKey', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'receiptNumber', 'customerName', 'paymentMethod',
+                         'items', 'subtotal', 'discount', 'totalAmount', 'totalCost',
+                         'totalProfit', 'paidAmount', 'changeAmount', 'totalItemsCount',
+                         'orderDayKey', 'orderMonthKey', 'createdAt'
+                       ]) &&
+                       isValidOrder(incoming());
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(orderId);
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'storeName', 'storePhone', 'storeAddress',
+                         'receiptFooter', 'defaultLowStockThreshold', 'defaultMarginPercent',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'storeName', 'storePhone', 'storeAddress',
+                         'receiptFooter', 'defaultLowStockThreshold', 'defaultMarginPercent',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStoreSettings(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(settingId) &&
+                       isValidStoreSettings(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'storeName', 'storePhone', 'storeAddress',
+                         'receiptFooter', 'defaultLowStockThreshold', 'defaultMarginPercent',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+  }
+}

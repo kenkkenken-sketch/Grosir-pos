@@ -1,0 +1,6 @@
+{
+  "name": "GrosirPOS",
+  "description": "Aplikasi kasir POS premium untuk grosir voucher kuota, impor produk dari web atau salin-tempel, hitung laba otomatis, cetak struk tanpa menampilkan laba, laporan keuntungan harian dan bulanan, serta manajemen stok dengan notifikasi otomatis stok menipis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
